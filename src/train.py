@@ -13,7 +13,8 @@ X = train.drop(columns=["vide_dans_1h"])
 y = train["vide_dans_1h"]
 
 model = RandomForestClassifier(n_estimators=params["n_estimators"], max_depth=params["max_depth"],
-                               class_weight="balanced", n_jobs=-1)
+                               class_weight="balanced", random_state=params["seed"],
+                               n_jobs=-1)
 model.fit(X, y)
 
 os.makedirs("models", exist_ok=True)

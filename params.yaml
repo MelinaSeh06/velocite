@@ -1,4 +1,4 @@
-# Paramètres du projet (certains ne sont pas encore lus par le code : à vous de le voir)
+# Paramètres du projet : tous lus par le code (graines comprises)
 prepare:
   test_size: 0.2
   seed: 42
