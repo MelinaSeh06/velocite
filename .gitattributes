@@ -1,0 +1,4 @@
+# Fins de ligne LF partout (le binôme est sous Windows) :
+# sinon releves.csv change d'empreinte md5 et run.sh ne s'exécute plus.
+* text=auto eol=lf
+*.pkl binary

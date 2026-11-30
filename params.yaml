@@ -1,4 +1,8 @@
-# Paramètres du projet (certains ne sont pas encore lus par le code : à vous de le voir)
+# Paramètres du projet : tous lus par le code (graines comprises)
+donnees:
+  fichier: data/raw/releves.csv
+  md5: 085c66ad831a5ad760de91d04b73a920   # empreinte de releves.csv (md5 -r / md5sum)
+
 prepare:
   test_size: 0.2
   seed: 42
@@ -7,3 +11,8 @@ train:
   n_estimators: 200
   max_depth: 8
   seed: 42
+
+# Porte de qualité : run.sh s'arrête si le modèle est en dessous (justification : README)
+evaluate:
+  seuil_roc_auc: 0.80
+  seuil_f1: 0.50
