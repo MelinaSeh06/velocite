@@ -1,0 +1,13 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Produits par la chaîne (regénérés par ./run.sh)
+data/processed/
+models/
+
+# Système
+.DS_Store
+Thumbs.db
