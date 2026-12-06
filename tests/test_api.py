@@ -67,3 +67,9 @@ def test_refuse_les_valeurs_invalides(api, champ, valeur):
 def test_refuse_un_champ_manquant(api):
     incomplet = {k: v for k, v in RELEVE.items() if k != "meteo"}
     assert api.post("/predict", json=incomplet).status_code == 422
+
+
+def test_health_renvoie_la_version(api):
+    with open("VERSION") as f:
+        attendue = f.read().strip()
+    assert api.get("/health").json()["version"] == attendue
