@@ -1,4 +1,5 @@
 # VéloCité : la station de vélos de l'Accor Arena sera-t-elle vide dans l'heure ?
+[![CI](https://github.com/MelinaSeh06/velocite/actions/workflows/ci.yml/badge.svg)](https://github.com/MelinaSeh06/velocite/actions/workflows/ci.yml)
 
 TP maison du cours MLOps (aivancity, PGE3), **en binôme**. **Version de départ** : le prototype
 d'un data scientist, qui « marche sur son PC ». À vous d'en faire un service
@@ -131,3 +132,63 @@ PORTE DE QUALITÉ : modèle refusé (roc_auc = 0.8588 < 0.99)     # test avec un
 | 7 | `"heure": 25`, `"velos_dispo": -4` acceptés : **200** avec un risque absurde | Même cause : aucune borne | `heure` entre 0 et 23, `velos_dispo` entre 0 et 35 (capacité de la station) → 422 |
 | 8 | On pouvait livrer un modèle moins bon sans s'en rendre compte | Aucun seuil, aucun enchaînement automatique, aucun test | Seuils dans `params.yaml`, `src/porte_qualite.py`, `run.sh` (`set -euo pipefail`), tests pytest |
 | 9 | `test_api.py` : 2 tests « skipped » | Squelette non complété | Tests de prédiction et de 13 cas invalides (dont `neige`, `heure` 25, champ inconnu, champ manquant) |
+| 10 | `/health` ne disait pas quelle version répond | Aucune version dans le projet | Fichier `VERSION`, lu par `app/main.py` : `{"status": "ok", "version": "1.0.0"}` (et un test) |
+| 11 | Le service ne tournait que sur le poste du data scientist | Pas d'image ni de composition | `Dockerfile` (`python:3.12-slim`), `.dockerignore`, `compose.yaml` avec healthcheck |
+
+## Intégration continue (étape 5)
+
+`.github/workflows/ci.yml` se lance à chaque `push` et à chaque pull request : installation de
+Python 3.12 et des dépendances épinglées, `./run.sh` (données, entraînement, évaluation, porte de
+qualité), puis `pytest`. Si le modèle passe sous les seuils ou si un test échoue, la CI est rouge.
+Le badge en haut de ce README affiche l'état du dernier passage sur `main`.
+
+## Docker (étape 6)
+
+L'image part de `python:3.12-slim`, installe les dépendances épinglées puis lance `run.sh`
+pendant la construction : le modèle est réentraîné dans l'image, et **la construction échoue si
+le modèle est sous les seuils**. `/health` sert de healthcheck (en Python : `curl` n'est pas
+dans l'image slim).
+
+~~~bash
+docker compose up -d --build      # construit velocite:1.0.0 et lance le service
+docker compose ps
+docker compose down               # arrête le service
+~~~
+
+~~~
+$ docker compose ps
+NAME             IMAGE            COMMAND                  SERVICE   CREATED              STATUS                        PORTS
+velocite-api-1   velocite:1.0.0   "uvicorn app.main:ap…"   api       About a minute ago   Up About a minute (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+
+$ curl -s -w "\nHTTP %{http_code}\n" http://localhost:8000/health
+{"status":"ok","version":"1.0.0"}
+HTTP 200
+~~~
+
+Une sortie de concert (mardi 22 h, pluie, 3 vélos restants) :
+
+~~~
+$ curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8000/predict -H "Content-Type: application/json" \
+  -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"pluie","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
+{"risque":0.74,"vide_dans_1h":true}
+HTTP 200
+~~~
+
+La même requête avec `"meteo": "neige"` est refusée (422, et non plus 500) :
+
+~~~
+$ curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8000/predict -H "Content-Type: application/json" \
+  -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"neige","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
+{"detail":[{"type":"literal_error","loc":["body","meteo"],"msg":"Input should be 'soleil', 'nuageux' or 'pluie'","input":"neige","ctx":{"expected":"'soleil', 'nuageux' or 'pluie'"}}]}
+HTTP 422
+~~~
+
+## Bonus
+
+- **Image non-root** : le `Dockerfile` crée un utilisateur `velocite` (`USER velocite`). Si le
+  service est compromis, l'attaquant n'est pas root dans le conteneur.
+
+~~~
+$ docker compose exec api whoami
+velocite
+~~~

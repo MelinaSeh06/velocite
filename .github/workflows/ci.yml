@@ -1,0 +1,43 @@
+# Intégration continue VéloCité (étape 5)
+# À chaque push et à chaque pull request : installation, chaîne complète
+# (données -> entraînement -> évaluation -> porte de qualité), puis tests.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Moindre privilège : la CI lit le dépôt, elle n'écrit rien
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    name: run.sh et pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dépendances (versions épinglées)
+        run: pip install -r requirements.txt
+
+      - name: Chaîne complète et porte de qualité
+        run: ./run.sh
+
+      - name: Tests (données, porte de qualité, API)
+        run: pytest -v
+
+      - name: Résumé des métriques
+        if: always()
+        run: |
+          echo "## Métriques" >> "$GITHUB_STEP_SUMMARY"
+          { echo '```json'; cat metrics.json; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,10 @@
+# Ce qui n'a rien à faire dans l'image (le modèle est réentraîné par run.sh)
+.git/
+.github/
+.venv/
+**/__pycache__/
+.pytest_cache/
+models/
+data/processed/
+tests/
+*.md
