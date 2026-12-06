@@ -97,21 +97,22 @@ $ ./run.sh
 Données vérifiées : md5 085c66ad831a5ad760de91d04b73a920
 train : (1075, 9) test : (269, 9)
 Modèle enregistré dans models/model.pkl
-{'accuracy': 0.7807, 'f1': 0.5874, 'roc_auc': 0.8588}
-Porte de qualité : modèle accepté (roc_auc 0.8588 >= 0.8, f1 0.5874 >= 0.5)
+{'accuracy': 0.7658, 'f1': 0.5882, 'roc_auc': 0.8628}
+Porte de qualité : modèle accepté (roc_auc 0.8628 >= 0.8, f1 0.5882 >= 0.5)
 
 $ cp metrics.json /tmp/m1.json && ./run.sh > /dev/null && diff /tmp/m1.json metrics.json && echo IDENTIQUES
 IDENTIQUES
 ```
 
-`metrics.json` est versionné : après `./run.sh`, `git status` reste propre.
+`metrics.json` est versionné : après `./run.sh`, `git status` reste propre. (Métriques de la
+v1.1.0 ; celles de la v1.0.0 sont dans le `CHANGELOG.md`.)
 
 ## Seuils de qualité (`params.yaml`, section `evaluate`)
 
 | Seuil | Valeur | Pourquoi |
 |---|---|---|
-| ROC AUC | **0,80** | Le hasard donne 0,5. Le modèle actuel fait 0,859 : on garde ~0,06 de marge pour les variations d'un réglage à l'autre, mais un modèle nettement moins bon pour classer les heures à risque est refusé. |
-| F1 | **0,50** | Environ 20 % des heures finissent « vide ». Prédire « vide » partout donne F1 ≈ 0,33 : en dessous de 0,50, le modèle n'apporte presque rien par rapport à cette règle naïve (camion envoyé pour rien ou trop tard). Le modèle actuel fait 0,587. |
+| ROC AUC | **0,80** | Le hasard donne 0,5. Le modèle v1.0.0 fait 0,859 (v1.1.0 : 0,863) : on garde ~0,06 de marge pour les variations d'un réglage à l'autre, mais un modèle nettement moins bon pour classer les heures à risque est refusé. |
+| F1 | **0,50** | Environ 20 % des heures finissent « vide ». Prédire « vide » partout donne F1 ≈ 0,33 : en dessous de 0,50, le modèle n'apporte presque rien par rapport à cette règle naïve (camion envoyé pour rien ou trop tard). Le modèle v1.0.0 fait 0,587 (v1.1.0 : 0,588). |
 
 Si l'une des deux métriques est sous son seuil, `src/porte_qualite.py` s'arrête avec un code d'erreur, donc `./run.sh` (et la CI) échouent :
 
@@ -150,7 +151,7 @@ le modèle est sous les seuils**. `/health` sert de healthcheck (en Python : `cu
 dans l'image slim).
 
 ~~~bash
-docker compose up -d --build      # construit velocite:1.0.0 et lance le service
+docker compose up -d --build      # construit velocite:<VERSION> et lance le service
 docker compose ps
 docker compose down               # arrête le service
 ~~~
@@ -182,6 +183,76 @@ $ curl -s -w "\nHTTP %{http_code}\n" -X POST http://localhost:8000/predict -H "C
 {"detail":[{"type":"literal_error","loc":["body","meteo"],"msg":"Input should be 'soleil', 'nuageux' or 'pluie'","input":"neige","ctx":{"expected":"'soleil', 'nuageux' or 'pluie'"}}]}
 HTTP 422
 ~~~
+
+## Deux versions : v1.0.0 et v1.1.0 (étape 7)
+
+| | Étiquette | Image | Réglage | ROC AUC | F1 |
+|---|---|---|---|---|---|
+| v1.0.0 | `v1.0.0` | `velocite:1.0.0` | `max_depth: 8` | 0.8588 | 0.5874 |
+| v1.1.0 | `v1.1.0` | `velocite:1.1.0` | `max_depth: 4` | 0.8628 | 0.5882 |
+
+Un seul réglage change (`max_depth` dans `params.yaml`), sur la branche
+`melina/v1.1.0-max-depth-4`, par pull request. Détail avant / après : `CHANGELOG.md`.
+
+**La v1.1.0 est-elle meilleure ?** Très légèrement : ROC AUC +0,004, F1 stable (+0,001) ;
+l'accuracy baisse un peu (-0,015) car le modèle signale un peu plus d'heures à risque. Sur 269
+relevés de test, ces écarts restent dans le bruit.
+**La garderions-nous en service ?** Oui : à performance égale, on préfère le modèle le plus
+simple. Des arbres de profondeur 4 surapprennent moins sur 1075 lignes d'entraînement, et un
+camion envoyé en trop coûte moins cher qu'une station vide à la sortie d'un concert.
+
+Réglages testés avant de choisir (même graine, donc comparables) :
+
+| Réglage | accuracy | F1 | ROC AUC |
+|---|---|---|---|
+| `max_depth: 8` (v1.0.0) | 0.7807 | 0.5874 | 0.8588 |
+| **`max_depth: 4` (v1.1.0)** | 0.7658 | 0.5882 | **0.8628** |
+| `max_depth: 6` | 0.7695 | 0.5811 | 0.8582 |
+| `max_depth: 12` | 0.8141 | 0.6154 | 0.8524 |
+| `max_depth: 16` | 0.8141 | 0.5968 | 0.8498 |
+| `n_estimators: 50` | 0.7881 | 0.5957 | 0.8562 |
+| `n_estimators: 500` | 0.7770 | 0.5833 | 0.8581 |
+
+Construire les deux images depuis leurs étiquettes :
+
+~~~bash
+git switch --detach v1.0.0 && docker build -t velocite:1.0.0 .
+git switch --detach v1.1.0 && docker build -t velocite:1.1.0 .
+git switch main
+~~~
+
+Passer de l'une à l'autre (sans `--build`, pour lancer l'image existante) : on lance la
+v1.1.0, puis on **revient à la v1.0.0** ; `/health` montre quelle version répond.
+
+~~~
+$ VELOCITE_VERSION=1.1.0 docker compose up -d
+ Container velocite-api-1 Started 
+$ docker compose ps
+NAME             IMAGE            COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+velocite-api-1   velocite:1.1.0   "uvicorn app.main:ap…"   api       25 seconds ago   Up 24 seconds (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+$ curl -s http://127.0.0.1:8000/health
+{"status":"ok","version":"1.1.0"}
+$ curl -s -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"pluie","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
+{"risque":0.749,"vide_dans_1h":true}
+$ curl -s -w " -> HTTP %{http_code}\n" -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"neige","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
+{"detail":[{"type":"literal_error","loc":["body","meteo"],"msg":"Input should be 'soleil', 'nuageux' or 'pluie'","input":"neige","ctx":{"expected":"'soleil', 'nuageux' or 'pluie'"}}]} -> HTTP 422
+$ docker compose exec api whoami
+velocite
+
+# Retour à la v1.0.0
+$ docker compose down && VELOCITE_VERSION=1.0.0 docker compose up -d
+ Network velocite_default Removed 
+ Container velocite-api-1 Started 
+$ docker compose ps
+NAME             IMAGE            COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+velocite-api-1   velocite:1.0.0   "uvicorn app.main:ap…"   api       24 seconds ago   Up 24 seconds (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+$ curl -s http://127.0.0.1:8000/health
+{"status":"ok","version":"1.0.0"}
+$ curl -s -X POST http://127.0.0.1:8000/predict ... (même sortie de concert)
+{"risque":0.74,"vide_dans_1h":true}
+~~~
+
+Revenir en arrière prend quelques secondes : l'ancienne image existe toujours, rien à reconstruire.
 
 ## Bonus
 

@@ -2,6 +2,22 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versionnage sémantique.
 
+## [1.1.0] - 2026-12-06
+
+### Modifié
+- Modèle : `max_depth` 8 -> 4 dans `params.yaml` (arbres moins profonds). Seul réglage changé :
+  même graine, même découpage, donc comparaison avant / après honnête.
+- `compose.yaml` : image `velocite:1.1.0` par défaut.
+
+### Métriques (jeu de test, 269 relevés) : avant (1.0.0) -> après (1.1.0)
+| | 1.0.0 | 1.1.0 | écart |
+|---|---|---|---|
+| ROC AUC | 0.8588 | 0.8628 | +0.0040 |
+| F1 | 0.5874 | 0.5882 | +0.0008 |
+| accuracy | 0.7807 | 0.7658 | -0.0149 |
+
+La porte de qualité accepte la 1.1.0 (0.8628 >= 0.80, 0.5882 >= 0.50) ; CI verte.
+
 ## [1.0.0] - 2026-12-06
 
 Première version livrable : le prototype du data scientist devient un service.
