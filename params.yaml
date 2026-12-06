@@ -9,7 +9,7 @@ prepare:
 
 train:
   n_estimators: 200
-  max_depth: 8
+  max_depth: 4
   seed: 42
 
 # Porte de qualité : run.sh s'arrête si le modèle est en dessous (justification : README)
